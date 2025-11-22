@@ -1,0 +1,195 @@
+@page "/pokemon"
+@using DotNetConfCopilotDemo.Services
+@using DotNetConfCopilotDemo.Models
+@inject PokemonService PokemonService
+@rendermode InteractiveServer
+
+<PageTitle>Pokédex</PageTitle>
+
+<div class="pokemon-container">
+    <div class="pokemon-header">
+        <h1 class="pokemon-title">
+            <span class="pokeball-icon">⚪</span>
+            Pokédex
+        </h1>
+        <p class="pokemon-subtitle">Discover amazing Pokémon from the Kanto region</p>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="loading-container">
+            <div class="pokeball-loader"></div>
+            <p>Loading Pokémon...</p>
+        </div>
+    }
+    else if (pokemonList.Count == 0)
+    {
+        <div class="alert alert-warning" role="alert">
+            No Pokémon found. Please try again later.
+        </div>
+    }
+    else
+    {
+        <div class="pokemon-grid">
+            @foreach (var pokemon in pokemonList)
+            {
+                var primaryType = pokemon.Types.OrderBy(t => t.Slot).FirstOrDefault()?.Type.Name ?? "normal";
+                var spriteUrl = pokemon.Sprites?.Other?.OfficialArtwork?.FrontDefault 
+                    ?? pokemon.Sprites?.FrontDefault 
+                    ?? "https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/0.png";
+                
+                <div class="pokemon-card @GetTypeClass(primaryType)" @onclick="() => SelectPokemon(pokemon)">
+                    <div class="pokemon-card-header">
+                        <span class="pokemon-id">#@pokemon.Id.ToString("D3")</span>
+                        <div class="pokemon-types">
+                            @foreach (var type in pokemon.Types.OrderBy(t => t.Slot))
+                            {
+                                <span class="type-badge type-@type.Type.Name">@CapitalizeFirstLetter(type.Type.Name)</span>
+                            }
+                        </div>
+                    </div>
+                    
+                    <div class="pokemon-image-container">
+                        <img src="@spriteUrl" alt="@pokemon.Name" class="pokemon-image" />
+                    </div>
+                    
+                    <div class="pokemon-info">
+                        <h3 class="pokemon-name">@CapitalizeFirstLetter(pokemon.Name)</h3>
+                        <div class="pokemon-stats">
+                            <div class="stat">
+                                <span class="stat-label">Height</span>
+                                <span class="stat-value">@(pokemon.Height / 10.0)m</span>
+                            </div>
+                            <div class="stat">
+                                <span class="stat-label">Weight</span>
+                                <span class="stat-value">@(pokemon.Weight / 10.0)kg</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            }
+        </div>
+
+        @if (pokemonList.Count >= currentLimit)
+        {
+            <div class="load-more-container">
+                <button class="btn btn-primary load-more-btn" @onclick="LoadMorePokemon" disabled="@isLoadingMore">
+                    @if (isLoadingMore)
+                    {
+                        <span class="spinner-border spinner-border-sm me-2" role="status" aria-hidden="true"></span>
+                        <span>Loading...</span>
+                    }
+                    else
+                    {
+                        <span>Load More Pokémon</span>
+                    }
+                </button>
+            </div>
+        }
+    }
+</div>
+
+@if (selectedPokemon != null)
+{
+    <div class="pokemon-modal" @onclick="ClosePokemonModal">
+        <div class="pokemon-modal-content" @onclick:stopPropagation="true">
+            <button class="modal-close-btn" @onclick="ClosePokemonModal">&times;</button>
+            <div class="modal-header @GetTypeClass(selectedPokemon.Types.OrderBy(t => t.Slot).FirstOrDefault()?.Type.Name ?? "normal")">
+                <div class="modal-image-container">
+                    <img src="@(selectedPokemon.Sprites?.Other?.OfficialArtwork?.FrontDefault ?? selectedPokemon.Sprites?.FrontDefault)" 
+                         alt="@selectedPokemon.Name" 
+                         class="modal-pokemon-image" />
+                </div>
+            </div>
+            <div class="modal-body">
+                <h2 class="modal-pokemon-name">@CapitalizeFirstLetter(selectedPokemon.Name)</h2>
+                <span class="modal-pokemon-id">#@selectedPokemon.Id.ToString("D3")</span>
+                
+                <div class="modal-types">
+                    @foreach (var type in selectedPokemon.Types.OrderBy(t => t.Slot))
+                    {
+                        <span class="type-badge type-@type.Type.Name">@CapitalizeFirstLetter(type.Type.Name)</span>
+                    }
+                </div>
+
+                <div class="modal-stats">
+                    <div class="modal-stat">
+                        <span class="modal-stat-label">Height</span>
+                        <span class="modal-stat-value">@(selectedPokemon.Height / 10.0)m</span>
+                    </div>
+                    <div class="modal-stat">
+                        <span class="modal-stat-label">Weight</span>
+                        <span class="modal-stat-value">@(selectedPokemon.Weight / 10.0)kg</span>
+                    </div>
+                </div>
+
+                <div class="modal-abilities">
+                    <h4>Abilities</h4>
+                    <div class="abilities-list">
+                        @foreach (var ability in selectedPokemon.Abilities.OrderBy(a => a.Slot))
+                        {
+                            <span class="ability-badge @(ability.IsHidden ? "hidden-ability" : "")">
+                                @CapitalizeFirstLetter(ability.Ability.Name.Replace("-", " "))
+                                @if (ability.IsHidden)
+                                {
+                                    <span class="hidden-tag">(Hidden)</span>
+                                }
+                            </span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<Models.Pokemon> pokemonList = new();
+    private Models.Pokemon? selectedPokemon;
+    private bool isLoading = true;
+    private bool isLoadingMore = false;
+    private int currentLimit = 20;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPokemon();
+    }
+
+    private async Task LoadPokemon()
+    {
+        isLoading = true;
+        pokemonList = await PokemonService.GetPokemonListAsync(currentLimit);
+        isLoading = false;
+    }
+
+    private async Task LoadMorePokemon()
+    {
+        isLoadingMore = true;
+        currentLimit += 20;
+        pokemonList = await PokemonService.GetPokemonListAsync(currentLimit);
+        isLoadingMore = false;
+    }
+
+    private void SelectPokemon(Models.Pokemon pokemon)
+    {
+        selectedPokemon = pokemon;
+    }
+
+    private void ClosePokemonModal()
+    {
+        selectedPokemon = null;
+    }
+
+    private string CapitalizeFirstLetter(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+            return text;
+        
+        return char.ToUpper(text[0]) + text.Substring(1);
+    }
+
+    private string GetTypeClass(string typeName)
+    {
+        return $"type-{typeName.ToLower()}";
+    }
+}

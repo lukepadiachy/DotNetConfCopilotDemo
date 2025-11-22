@@ -158,16 +158,30 @@
     private async Task LoadPokemon()
     {
         isLoading = true;
-        pokemonList = await PokemonService.GetPokemonListAsync(currentLimit);
-        isLoading = false;
+        try
+        {
+            pokemonList = await PokemonService.GetPokemonListAsync(currentLimit);
+        }
+        finally
+        {
+            isLoading = false;
+        }
     }
 
     private async Task LoadMorePokemon()
     {
         isLoadingMore = true;
-        currentLimit += 20;
-        pokemonList = await PokemonService.GetPokemonListAsync(currentLimit);
-        isLoadingMore = false;
+        try
+        {
+            var previousLimit = currentLimit;
+            currentLimit += 20;
+            var allPokemon = await PokemonService.GetPokemonListAsync(currentLimit);
+            pokemonList = allPokemon;
+        }
+        finally
+        {
+            isLoadingMore = false;
+        }
     }
 
     private void SelectPokemon(Models.Pokemon pokemon)

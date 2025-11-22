@@ -33,7 +33,20 @@ public class PokemonService
             
             if (pokemonListResponse?.Results != null)
             {
-                var tasks = pokemonListResponse.Results.Select(p => GetPokemonByNameAsync(p.Name));
+                // Limit concurrent requests to avoid overwhelming the API
+                var semaphore = new SemaphoreSlim(5);
+                var tasks = pokemonListResponse.Results.Select(async p =>
+                {
+                    await semaphore.WaitAsync();
+                    try
+                    {
+                        return await GetPokemonByNameAsync(p.Name);
+                    }
+                    finally
+                    {
+                        semaphore.Release();
+                    }
+                });
                 var results = await Task.WhenAll(tasks);
                 pokemonList.AddRange(results.Where(p => p != null).Cast<Pokemon>());
             }

@@ -1,10 +1,13 @@
 using DotNetConfCopilotDemo.Components;
+using DotNetConfCopilotDemo.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+builder.Services.AddHttpClient<PokemonService>();
 
 var app = builder.Build();
 
